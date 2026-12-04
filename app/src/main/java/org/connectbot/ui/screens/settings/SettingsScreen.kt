@@ -196,6 +196,7 @@ fun SettingsScreen(
         onNavigateToKeyboard = onNavigateToKeyboard,
         onAuthOnLaunchChange = viewModel::updateAuthOnLaunch,
         onMemkeysChange = viewModel::updateMemkeys,
+        onPivSessionIdleChange = viewModel::updatePivSessionIdle,
         onConnectionAlertsChange = viewModel::updateConnectionAlerts,
         onWifilockChange = viewModel::updateWifilock,
         onBackupkeysChange = viewModel::updateBackupkeys,
@@ -300,6 +301,7 @@ fun SettingsScreenContent(
     highlightItem: String? = null,
     onZmodemChange: (Boolean) -> Unit = {},
     onNavigateToKeyboard: () -> Unit = {},
+    onPivSessionIdleChange: (String) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
