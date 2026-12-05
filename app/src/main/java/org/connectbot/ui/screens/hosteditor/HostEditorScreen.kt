@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -110,6 +113,7 @@ fun HostEditorScreen(
     onNavigateToAutomation: (UUID) -> Unit = {},
     viewModel: HostEditorViewModel = hiltViewModel(),
     onNavigateToKnownHosts: (UUID) -> Unit = {},
+    reviewCryptoPolicy: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val keyboardDraft by viewModel.keyboardDraft.collectAsState()
@@ -137,6 +141,7 @@ fun HostEditorScreen(
 
     HostEditorScreenContent(
         hostId = uiState.hostId,
+        reviewCryptoPolicy = reviewCryptoPolicy,
         onCryptoChange = viewModel::updateCrypto,
         onResolveCrypto = viewModel::resolveCrypto,
         uiState = uiState,
@@ -228,6 +233,7 @@ fun HostEditorScreenContent(
     onMoshServerChange: (String) -> Unit = {},
     onLocaleChange: (String) -> Unit = {},
     onNavigateToKnownHosts: (UUID) -> Unit = {},
+    reviewCryptoPolicy: Boolean = false,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }

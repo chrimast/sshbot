@@ -80,6 +80,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -90,16 +93,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.connectbot.BuildConfig
 import org.connectbot.R
 import org.connectbot.data.EntityIds
+import org.connectbot.data.entity.HostCryptoConfig
+import org.connectbot.sshlib.AlgorithmCategory
+import org.connectbot.sshlib.SshAlgorithm
+import org.connectbot.sshlib.SshCryptoPolicy
 import org.connectbot.terminal.ImeShortcutInputMode
 import org.connectbot.ui.ObservePermissionOnResume
 import org.connectbot.ui.PreviewScreen
 import org.connectbot.ui.components.FontDownloadProgressDialog
 import org.connectbot.ui.components.TextInputAlertDialog
+import org.connectbot.ui.screens.hosteditor.CryptoPolicyEditor
+import org.connectbot.ui.screens.hosteditor.policyLabel
 import org.connectbot.ui.theme.ConnectBotTheme
 import org.connectbot.util.LanguageDownloadState
 import org.connectbot.util.PreferenceConstants
@@ -120,6 +130,16 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var showCryptoEditor by rememberSaveable { mutableStateOf(highlightItem == "crypto_policy") }
+    if (showCryptoEditor) {
+        GlobalCryptoEditorDialog(
+            initial = uiState.globalCrypto,
+            loadOptions = viewModel::loadCryptoOptions,
+            resolvePolicy = viewModel::resolveCrypto,
+            savePolicy = viewModel::saveGlobalCrypto,
+            onDismiss = { showCryptoEditor = false },
+        )
+    }
     val context = LocalContext.current
 
     // Permission launcher for notification permission
@@ -197,6 +217,7 @@ fun SettingsScreen(
         onAuthOnLaunchChange = viewModel::updateAuthOnLaunch,
         onMemkeysChange = viewModel::updateMemkeys,
         onPivSessionIdleChange = viewModel::updatePivSessionIdle,
+        onEditGlobalCrypto = { showCryptoEditor = true },
         onConnectionAlertsChange = viewModel::updateConnectionAlerts,
         onWifilockChange = viewModel::updateWifilock,
         onBackupkeysChange = viewModel::updateBackupkeys,
@@ -302,6 +323,7 @@ fun SettingsScreenContent(
     onZmodemChange: (Boolean) -> Unit = {},
     onNavigateToKeyboard: () -> Unit = {},
     onPivSessionIdleChange: (String) -> Unit = {},
+    onEditGlobalCrypto: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -1853,6 +1875,81 @@ private fun NotificationPermissionDeniedDialog(
             TextButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
+        },
+    )
+}
+
+@Composable
+internal fun GlobalCryptoEditorDialog(
+    initial: HostCryptoConfig,
+    loadOptions: suspend () -> Pair<Map<AlgorithmCategory, List<SshAlgorithm>>, SshCryptoPolicy>,
+    resolvePolicy: suspend (HostCryptoConfig) -> SshCryptoPolicy,
+    savePolicy: suspend (HostCryptoConfig) -> String?,
+    onDismiss: () -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf(initial) }
+    var options by remember { mutableStateOf<Pair<Map<AlgorithmCategory, List<SshAlgorithm>>, SshCryptoPolicy>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val failure = stringResource(R.string.crypto_policy_save_failed)
+    val currentLoadOptions by rememberUpdatedState(loadOptions)
+    LaunchedEffect(Unit) {
+        try {
+            options = currentLoadOptions()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = failure
+        }
+    }
+    val loaded = options
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(stringResource(R.string.pref_ssh_crypto_policy_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (loaded != null) {
+                    val (catalog, defaults) = loaded
+                    CryptoPolicyEditor(
+                        draft,
+                        catalog,
+                        defaults.algorithms,
+                        onChange = {
+                            draft = it
+                            error = null
+                        },
+                        enabled = !saving,
+                        onResolve = resolvePolicy,
+                        defaultMinimumRsaBits = defaults.minimumRsaBits,
+                        defaultMinimumDhBits = defaults.minimumDhBits,
+                    )
+                } else if (error == null) {
+                    CircularProgressIndicator()
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = loaded != null && !saving, onClick = {
+                val policy = draft
+                saving = true
+                scope.launch {
+                    try {
+                        error = savePolicy(policy)
+                        if (error == null) onDismiss()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        error = failure
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(stringResource(R.string.editor_save)) }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.button_cancel)) }
         },
     )
 }
