@@ -23,6 +23,7 @@ import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.biometric.BiometricManager
@@ -34,6 +35,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,6 +89,7 @@ data class SettingsUiState(
     val rotation: String = "Default",
     val titlebarhide: Boolean = false,
     val fullscreen: Boolean = false,
+    val showTerminalAccessibilityControls: Boolean = false,
     val pgupdngesture: Boolean = false,
     val swipeSessions: Boolean = false,
     val volumefont: Boolean = true,
@@ -250,6 +253,7 @@ class SettingsViewModel @Inject constructor(
             rotation = prefs.getString(PreferenceConstants.ROTATION, "Default") ?: "Default",
             titlebarhide = prefs.getBoolean(PreferenceConstants.TITLEBARHIDE, false),
             fullscreen = prefs.getBoolean(PreferenceConstants.FULLSCREEN, false),
+            showTerminalAccessibilityControls = prefs.getBoolean(PreferenceConstants.SHOW_TERMINAL_ACCESSIBILITY_CONTROLS, false),
             pgupdngesture = prefs.getBoolean(PreferenceConstants.PG_UPDN_GESTURE, false),
             swipeSessions = prefs.getBoolean(PreferenceConstants.SWIPE_SESSIONS, false),
             volumefont = prefs.getBoolean(PreferenceConstants.VOLUME_FONT, true),
@@ -415,6 +419,10 @@ class SettingsViewModel @Inject constructor(
 
     fun updateTitleBarHide(value: Boolean) {
         updateBooleanPref(PreferenceConstants.TITLEBARHIDE, value) { copy(titlebarhide = value) }
+    }
+
+    fun updateTerminalAccessibilityControls(value: Boolean) {
+        updateBooleanPref(PreferenceConstants.SHOW_TERMINAL_ACCESSIBILITY_CONTROLS, value) { copy(showTerminalAccessibilityControls = value) }
     }
 
     fun updatePgUpDnGesture(value: Boolean) {
@@ -667,6 +675,25 @@ class SettingsViewModel @Inject constructor(
                     updateFontFamily("SYSTEM_DEFAULT")
                 }
             }
+        }
+    }
+
+    internal suspend fun suggestLocalFontName(uri: Uri): String = withContext(dispatchers.io) {
+        val fileName = try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex >= 0 && cursor.moveToFirst()) cursor.getString(nameIndex) else null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            Timber.d(e, "Could not read local font filename")
+            null
+        }.orEmpty().trim()
+
+        when (fileName.substringAfterLast('.', "").lowercase()) {
+            "ttf", "otf", "ttc" -> fileName.substringBeforeLast('.').trimEnd()
+            else -> fileName
         }
     }
 

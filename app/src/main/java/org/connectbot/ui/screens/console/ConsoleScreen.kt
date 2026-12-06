@@ -171,6 +171,7 @@ import org.connectbot.terminal.ImeShortcutInputMode
 import org.connectbot.terminal.ProgressState
 import org.connectbot.terminal.SelectionController
 import org.connectbot.terminal.Terminal
+import org.connectbot.terminal.TerminalAccessibilityOptions
 import org.connectbot.terminal.TerminalDimensions
 import org.connectbot.ui.LoadingScreen
 import org.connectbot.data.PresetScriptRepository
@@ -462,6 +463,7 @@ private fun ConsoleTerminalPage(
     connecting: Boolean,
     isActive: Boolean,
     keyboardAlwaysVisible: Boolean,
+    showTerminalAccessibilityControls: Boolean,
     pgUpDnGestureEnabled: Boolean,
     showSoftwareKeyboard: Boolean,
     resizeSuspended: Boolean,
@@ -520,6 +522,7 @@ private fun ConsoleTerminalPage(
 
         Terminal(
             terminalEmulator = bridge.terminalEmulator,
+            accessibilityOptions = TerminalAccessibilityOptions(showControls = showTerminalAccessibilityControls),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
@@ -736,6 +739,15 @@ fun ConsoleScreen(
 
     // Read preferences
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    val controlsKey = PreferenceConstants.SHOW_TERMINAL_ACCESSIBILITY_CONTROLS
+    var showTerminalAccessibilityControls by remember(prefs) { mutableStateOf(prefs.getBoolean(controlsKey, false)) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+            if (key == controlsKey || key == null) showTerminalAccessibilityControls = preferences.getBoolean(controlsKey, false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val keyboardAlwaysVisible = remember { prefs.getBoolean(PreferenceConstants.KEY_ALWAYS_VISIBLE, true) }
     val swipeSessionsEnabled = remember {
         prefs.getBoolean(PreferenceConstants.SWIPE_SESSIONS, false)
@@ -1264,6 +1276,7 @@ fun ConsoleScreen(
                                 connecting = connecting,
                                 isActive = true,
                                 keyboardAlwaysVisible = keyboardAlwaysVisible,
+                                showTerminalAccessibilityControls = showTerminalAccessibilityControls,
                                 pgUpDnGestureEnabled = pgUpDnGestureEnabled,
                                 showSoftwareKeyboard = showSoftwareKeyboard,
                                 resizeSuspended = resizeSuspended,
