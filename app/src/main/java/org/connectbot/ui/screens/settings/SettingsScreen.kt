@@ -100,6 +100,8 @@ import org.connectbot.BuildConfig
 import org.connectbot.R
 import org.connectbot.data.EntityIds
 import org.connectbot.data.entity.HostCryptoConfig
+import org.connectbot.data.keyboard.VolumeButton
+import org.connectbot.data.keyboard.VolumeKeyAction
 import org.connectbot.sshlib.AlgorithmCategory
 import org.connectbot.sshlib.SshAlgorithm
 import org.connectbot.sshlib.SshCryptoPolicy
@@ -240,7 +242,7 @@ fun SettingsScreen(
         onTerminalAccessibilityControlsChange = viewModel::updateTerminalAccessibilityControls,
         onPgUpDnGestureChange = viewModel::updatePgUpDnGesture,
         onSwipeSessionsChange = viewModel::updateSwipeSessions,
-        onVolumeFontChange = viewModel::updateVolumeFont,
+        onVolumeKeyActionChange = viewModel::updateVolumeKeyAction,
         onKeepAliveChange = viewModel::updateKeepAlive,
         onZmodemChange = viewModel::updateZmodem,
         onAlwaysVisibleChange = viewModel::updateAlwaysVisible,
@@ -298,7 +300,7 @@ fun SettingsScreenContent(
     onTerminalAccessibilityControlsChange: (Boolean) -> Unit,
     onPgUpDnGestureChange: (Boolean) -> Unit,
     onSwipeSessionsChange: (Boolean) -> Unit,
-    onVolumeFontChange: (Boolean) -> Unit,
+    onVolumeKeyActionChange: (VolumeButton, VolumeKeyAction) -> Unit,
     onKeepAliveChange: (Boolean) -> Unit,
     onAlwaysVisibleChange: (Boolean) -> Unit,
     onImeToggleKeyChange: (Boolean) -> Unit,
@@ -1798,7 +1800,6 @@ private fun SettingsScreenPreview() {
                 fullscreen = true,
                 pgupdngesture = true,
                 swipeSessions = false,
-                volumefont = true,
                 keepalive = true,
                 alwaysvisible = true,
                 imeTogglekey = true,
@@ -1847,7 +1848,7 @@ private fun SettingsScreenPreview() {
             onTerminalAccessibilityControlsChange = {},
             onPgUpDnGestureChange = {},
             onSwipeSessionsChange = {},
-            onVolumeFontChange = {},
+            onVolumeKeyActionChange = { _, _ -> },
             onKeepAliveChange = {},
             onAlwaysVisibleChange = {},
             onImeToggleKeyChange = {},
