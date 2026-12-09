@@ -65,12 +65,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,7 +92,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.connectbot.BuildConfig
 import org.connectbot.R
@@ -114,7 +111,6 @@ import org.connectbot.ui.screens.hosteditor.CryptoPolicyEditor
 import org.connectbot.ui.screens.hosteditor.policyLabel
 import org.connectbot.ui.theme.ConnectBotTheme
 import org.connectbot.util.LanguageDownloadState
-import org.connectbot.util.PreferenceConstants
 import org.connectbot.util.ThemeMode
 import org.connectbot.util.isNotificationPermissionGranted
 import org.connectbot.ui.common.InputFieldShape
@@ -788,6 +784,14 @@ fun SettingsScreenContent(
         }
     }
 
+    SettingsSearchScaffold(
+        rows = rows,
+        highlightItem = highlightItem,
+        highlightConnectionAlerts = { highlightConnectionAlerts = it },
+        onNavigateBack = onNavigateBack,
+        modifier = modifier,
+    )
+
     if (uiState.fontDownloadInProgress) {
         FontDownloadProgressDialog()
     }
@@ -818,6 +822,10 @@ private fun buildAvailableLanguageList(context: Context): List<Pair<String, Stri
         }
         .distinctBy { it.first }
         .sortedBy { it.second.lowercase() }
+}
+
+private fun MutableList<SettingsRow>.category(title: Int) {
+    add(SettingsRow(title, description = null, searchable = false) { label, _ -> PreferenceCategory(label) })
 }
 
 @Composable
