@@ -126,6 +126,7 @@ fun SettingsScreen(
     highlightItem: String? = null,
     onNavigateToKeyboard: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
+    onNavigateToProfiles: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showCryptoEditor by rememberSaveable { mutableStateOf(highlightItem == "crypto_policy") }
@@ -212,6 +213,7 @@ fun SettingsScreen(
         onNavigateBack = onNavigateBack,
         highlightItem = highlightItem,
         onNavigateToKeyboard = onNavigateToKeyboard,
+        onNavigateToProfiles = onNavigateToProfiles,
         onAuthOnLaunchChange = viewModel::updateAuthOnLaunch,
         onMemkeysChange = viewModel::updateMemkeys,
         onPivSessionIdleChange = viewModel::updatePivSessionIdle,
@@ -326,6 +328,7 @@ fun SettingsScreenContent(
     onNavigateToKeyboard: () -> Unit = {},
     onPivSessionIdleChange: (String) -> Unit = {},
     onEditGlobalCrypto: () -> Unit = {},
+    onNavigateToProfiles: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {

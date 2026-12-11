@@ -215,6 +215,17 @@ fun ProfileEditorScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                KeyboardLayoutSelector(
+                    selected = uiState.keyboardLayoutId,
+                    onSelect = viewModel::updateKeyboardLayoutId,
+                    ownerName = uiState.name,
+                    pendingDraft = keyboardDraft,
+                    onDraft = viewModel::updateKeyboardDraft,
+                    showInCard = false,
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
                 InlineImagesSelector(
                     inlineImages = uiState.inlineImages,
                     onSelectInlineImages = viewModel::updateInlineImages,

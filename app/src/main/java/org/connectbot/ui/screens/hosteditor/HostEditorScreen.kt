@@ -165,6 +165,12 @@ fun HostEditorScreen(
         onQuickDisconnectChange = viewModel::updateQuickDisconnect,
         onEditAutomation = { if (uiState.hostId == EntityIds.NONE) showDraftAutomation = true else onNavigateToAutomation(uiState.hostId) },
         keyboardContent = {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+            Text(
+                text = stringResource(R.string.profile_editor_section_terminal),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
             KeyboardLayoutSelector(
                 selected = uiState.keyboardLayoutId,
                 onSelect = viewModel::updateKeyboardLayoutId,
@@ -173,6 +179,7 @@ fun HostEditorScreen(
                 ownerName = uiState.nickname.ifBlank { uiState.hostname },
                 pendingDraft = keyboardDraft,
                 onDraft = viewModel::updateKeyboardDraft,
+                showInCard = false,
             )
         },
         onJumpHostChange = viewModel::updateJumpHostId,
@@ -559,6 +566,8 @@ fun HostEditorScreenContent(
                 checked = uiState.quickDisconnect,
                 onCheckedChange = onQuickDisconnectChange,
             )
+
+            keyboardContent()
 
             // Post-login automation
             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
