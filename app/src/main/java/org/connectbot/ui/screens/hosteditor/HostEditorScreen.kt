@@ -512,12 +512,22 @@ fun HostEditorScreenContent(
 
             if (uiState.useAuthAgent != "no") {
                 SwitchPreference(
-                    title = stringResource(R.string.hostpref_authagent_with_confirmation),
-                    checked = uiState.useAuthAgent == "confirm",
+                    title = stringResource(R.string.hostpref_authagent_title),
+                    checked = uiState.useAuthAgent != "no",
                     onCheckedChange = { checked ->
-                        onUseAuthAgentChange(if (checked) "confirm" else "yes")
+                        onUseAuthAgentChange(if (checked) "yes" else "no")
                     },
                 )
+
+                if (uiState.useAuthAgent != "no") {
+                    SwitchPreference(
+                        title = stringResource(R.string.hostpref_authagent_with_confirmation),
+                        checked = uiState.useAuthAgent == "confirm",
+                        onCheckedChange = { checked ->
+                            onUseAuthAgentChange(if (checked) "confirm" else "yes")
+                        },
+                    )
+                }
             }
 
             // Compression
@@ -530,7 +540,7 @@ fun HostEditorScreenContent(
             )
 
             // Address-family overrides are less common than authentication and routing settings.
-            if (showAdvancedOptions && (uiState.protocol == "ssh" || uiState.protocol == "mosh")) {
+            if (showAdvancedOptions && usesSsh) {
                 // IP version selector (disabled for literal IP addresses)
                 IpVersionSelector(
                     ipVersion = uiState.ipVersion,
