@@ -17,11 +17,15 @@
 
 package org.connectbot
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.ActivityInfo.SCREEN_ORIENTATION_BEHIND
 import android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
 import android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 import android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.material3.Text
@@ -33,7 +37,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -43,6 +49,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -69,11 +76,13 @@ import org.connectbot.data.keyboard.KeyboardLayout
 import org.connectbot.data.keyboard.KeyboardRepository
 import org.connectbot.data.keyboard.VolumeButton
 import org.connectbot.data.keyboard.VolumeKeyAction
+import org.connectbot.data.migration.migrateVolumeKeys
 import org.connectbot.fido2.Fido2Manager
 import org.connectbot.service.DisconnectReason
 import org.connectbot.service.ModifierLevel
 import org.connectbot.service.ModifierState
 import org.connectbot.service.PromptManager
+import org.connectbot.service.PromptRequest
 import org.connectbot.service.TerminalBridge
 import org.connectbot.service.TerminalEmulatorKeyDispatcher
 import org.connectbot.service.TerminalKeyListener
@@ -200,6 +209,126 @@ class ConsoleScreenTest {
         }
     }
 
+    private fun openShortcutConsole(profileId: UUID? = null, prompts: PromptManager = PromptManager()): TerminalBridge {
+        val emulator = TerminalEmulatorFactory.create()
+        val keyHandler = TerminalKeyListener(TerminalEmulatorKeyDispatcher(emulator))
+        val bridge = mockTerminalBridge()
+        val host = Host(id = UUID(0, 1), nickname = "Volume bindings", profileId = profileId)
+        `when`(bridge.host).thenReturn(host)
+        `when`(bridge.isSessionOpen).thenReturn(true)
+        `when`(bridge.terminalEmulator).thenReturn(emulator)
+        `when`(bridge.fontSizeFlow).thenReturn(MutableStateFlow(14f))
+        `when`(bridge.fontWeightFlow).thenReturn(MutableStateFlow(TerminalFontWeight.NORMAL))
+        `when`(bridge.activeProfile).thenReturn(MutableStateFlow(profileId?.let { TerminalBridge.ActiveProfile(it, it) }))
+        `when`(bridge.delKeyModeFlow).thenReturn(MutableStateFlow(DelKeyMode.Delete))
+        `when`(bridge.transportMessages).thenReturn(MutableSharedFlow())
+        `when`(bridge.keyboardErrors).thenReturn(MutableSharedFlow())
+        `when`(bridge.promptManager).thenReturn(prompts)
+        `when`(bridge.keyHandler).thenReturn(keyHandler)
+        val viewModel = mock(ConsoleViewModel::class.java)
+        `when`(viewModel.uiState).thenReturn(MutableStateFlow(ConsoleUiState(bridges = listOf(bridge), isLoading = false)))
+        `when`(viewModel.networkStatusMessages).thenReturn(MutableSharedFlow())
+        setContent(mockConsoleViewModel = viewModel)
+        navigateToConsoleScreen(host.id)
+        composeTestRule.onNodeWithTag("terminal").assertIsDisplayed()
+        return bridge
+    }
+
+    private fun pressConsoleKey(keyCode: Int, metaState: Int = 0) {
+        composeTestRule.runOnIdle {
+            val activity: Activity = composeTestRule.activity
+            activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+            activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, keyCode, 0, metaState))
+        }
+    }
+
+    @Test
+    fun volumeFontBindingsSurviveLegacyOptOutOnAssignedProfile() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
+        prefs.edit()
+            .putBoolean(PreferenceConstants.KEY_ALWAYS_VISIBLE, false)
+            .putBoolean("volumefont", false)
+            .putString(VolumeButton.UP.preferenceKey, VolumeButton.UP.fontSizeAction.encode())
+            .putString(VolumeButton.DOWN.preferenceKey, VolumeButton.DOWN.fontSizeAction.encode())
+            .commit()
+        prefs.migrateVolumeKeys()
+        assertFalse(prefs.contains("volumefont"))
+        val bridge = openShortcutConsole(UUID(0, 2))
+        pressConsoleKey(KeyEvent.KEYCODE_VOLUME_UP)
+        pressConsoleKey(KeyEvent.KEYCODE_VOLUME_DOWN)
+        org.mockito.Mockito.verify(bridge).increaseFontSize()
+        org.mockito.Mockito.verify(bridge).decreaseFontSize()
+    }
+
+    @Test
+    fun volumeButtonsPreserveCustomBindingWhenMigratingLegacyOptOut() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
+        prefs.edit()
+            .putBoolean("volumefont", false)
+            .putString(VolumeButton.UP.preferenceKey, VolumeButton.UP.fontSizeAction.encode())
+            .commit()
+        prefs.migrateVolumeKeys()
+        val bridge = openShortcutConsole(UUID(0, 2))
+        pressConsoleKey(KeyEvent.KEYCODE_VOLUME_UP)
+        pressConsoleKey(KeyEvent.KEYCODE_VOLUME_DOWN)
+        org.mockito.Mockito.verify(bridge).increaseFontSize()
+        org.mockito.Mockito.verify(bridge, org.mockito.Mockito.never()).decreaseFontSize()
+    }
+
+    @Test
+    fun volumeButtonsStillResizeWhenTitleBarHasKeyboardFocus() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
+        prefs.edit().putBoolean(PreferenceConstants.TITLEBARHIDE, false).commit()
+        val bridge = openShortcutConsole(UUID(0, 2))
+        pressConsoleKey(KeyEvent.KEYCODE_VOLUME_UP)
+        org.mockito.Mockito.verify(bridge).increaseFontSize()
+        // Leave touch mode so that a toolbar button can take keyboard focus.
+        composeTestRule.runOnIdle { composeTestRule.activity.window.decorView.requestFocusFromTouch() }
+        composeTestRule.onNodeWithTag("title_bar_text_input")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+        pressConsoleKey(KeyEvent.KEYCODE_VOLUME_UP)
+        org.mockito.Mockito.verify(bridge, org.mockito.Mockito.times(2)).increaseFontSize()
+    }
+
+    @Test
+    fun consoleShortcutsFollowTitleBarFocusAndRespectPromptsAndDialogs() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
+        prefs.edit().putBoolean(PreferenceConstants.TITLEBARHIDE, false).commit()
+        val prompt = MutableStateFlow<PromptRequest?>(null)
+        val prompts = mock(PromptManager::class.java)
+        `when`(prompts.promptState).thenReturn(prompt)
+        val bridge = openShortcutConsole(prompts = prompts)
+        val ctrlShift = KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON
+        val clipboard = checkNotNull(composeTestRule.activity.getSystemService(ClipboardManager::class.java))
+        composeTestRule.runOnIdle {
+            clipboard.setPrimaryClip(ClipData.newPlainText("test", "terminal paste"))
+            composeTestRule.activity.window.decorView.requestFocusFromTouch()
+        }
+        val textInput = composeTestRule.onNodeWithTag("title_bar_text_input")
+        textInput.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        pressConsoleKey(KeyEvent.KEYCODE_EQUALS, ctrlShift)
+        pressConsoleKey(KeyEvent.KEYCODE_V, ctrlShift)
+        org.mockito.Mockito.verify(bridge).increaseFontSize()
+        org.mockito.Mockito.verify(bridge).injectString("terminal paste")
+
+        fun assertShortcutsBlocked() {
+            pressConsoleKey(KeyEvent.KEYCODE_MINUS, ctrlShift)
+            pressConsoleKey(KeyEvent.KEYCODE_VOLUME_DOWN)
+            pressConsoleKey(KeyEvent.KEYCODE_V, ctrlShift)
+            org.mockito.Mockito.verify(bridge, org.mockito.Mockito.never()).decreaseFontSize()
+            org.mockito.Mockito.verify(bridge).injectString("terminal paste")
+        }
+
+        composeTestRule.runOnIdle { prompt.value = PromptRequest.BooleanPrompt(null, "Accept host key?") }
+        composeTestRule.onNodeWithText("Accept host key?").assertIsDisplayed()
+        assertShortcutsBlocked()
+        composeTestRule.runOnIdle { prompt.value = null }
+        textInput.performClick()
+        composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.terminal_text_input_dialog_title)).assertIsDisplayed()
+        assertShortcutsBlocked()
+    }
+
     @Test
     fun volumeBindingsFollowPreferenceChangesInTheOpenConsole() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
@@ -207,27 +336,8 @@ class ConsoleScreenTest {
         val tab = VolumeKeyAction.Key("tab", listOf("shift"))
         prefs.edit().putString(VolumeButton.UP.preferenceKey, ctrl.encode()).putString(VolumeButton.DOWN.preferenceKey, tab.encode()).commit()
 
-        val emulator = TerminalEmulatorFactory.create()
-        val keyHandler = TerminalKeyListener(TerminalEmulatorKeyDispatcher(emulator))
-        val bridge = mockTerminalBridge()
-        val host = Host(id = UUID(0, 1), nickname = "Volume bindings")
-        `when`(bridge.host).thenReturn(host)
-        `when`(bridge.isSessionOpen).thenReturn(true)
-        `when`(bridge.terminalEmulator).thenReturn(emulator)
-        `when`(bridge.fontSizeFlow).thenReturn(MutableStateFlow(14f))
-        `when`(bridge.fontWeightFlow).thenReturn(MutableStateFlow(TerminalFontWeight.NORMAL))
-        `when`(bridge.activeProfile).thenReturn(MutableStateFlow(null))
-        `when`(bridge.delKeyModeFlow).thenReturn(MutableStateFlow(DelKeyMode.Delete))
-        `when`(bridge.transportMessages).thenReturn(MutableSharedFlow())
-        `when`(bridge.keyboardErrors).thenReturn(MutableSharedFlow())
-        `when`(bridge.promptManager).thenReturn(PromptManager())
-        `when`(bridge.keyHandler).thenReturn(keyHandler)
-        val viewModel = mock(ConsoleViewModel::class.java)
-        `when`(viewModel.uiState).thenReturn(MutableStateFlow(ConsoleUiState(bridges = listOf(bridge), isLoading = false)))
-        `when`(viewModel.networkStatusMessages).thenReturn(MutableSharedFlow())
-        setContent(mockConsoleViewModel = viewModel)
-        navigateToConsoleScreen(host.id)
-
+        val bridge = openShortcutConsole()
+        val keyHandler = bridge.keyHandler
         composeTestRule.onNodeWithTag("terminal").performKeyInput {
             keyDown(Key.VolumeUp)
             keyUp(Key.VolumeUp)

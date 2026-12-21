@@ -762,10 +762,10 @@ fun ConsoleScreen(
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
             if (key == controlsKey || key == null) showTerminalAccessibilityControls = preferences.getBoolean(controlsKey, false)
-            if (key == VolumeButton.UP.preferenceKey || key == PreferenceConstants.VOLUME_FONT || key == null) {
+            if (key == VolumeButton.UP.preferenceKey || key == null) {
                 volumeUpAction = preferences.volumeKeyAction(VolumeButton.UP)
             }
-            if (key == VolumeButton.DOWN.preferenceKey || key == PreferenceConstants.VOLUME_FONT || key == null) {
+            if (key == VolumeButton.DOWN.preferenceKey || key == null) {
                 volumeDownAction = preferences.volumeKeyAction(VolumeButton.DOWN)
             }
         }
@@ -1212,10 +1212,10 @@ fun ConsoleScreen(
         }
     }
 
-    fun handleVolumeShortcut(event: KeyEvent): Boolean {
-        val bridge = currentBridge ?: return false
-        if (anyModalActive || promptState != null) return false
-        return handleVolumeKey(
+    val handleShortcut: (KeyEvent) -> Boolean = shortcut@{ event ->
+        val bridge = currentBridge ?: return@shortcut false
+        if (anyModalActive || promptState != null) return@shortcut false
+        handleVolumeKey(
             event = event,
             actionFor = { button ->
                 val action = if (button == VolumeButton.UP) volumeUpAction else volumeDownAction
@@ -1244,6 +1244,12 @@ fun ConsoleScreen(
                     }
                 }
             },
+        ) || handleConsoleShortcut(
+            keyEvent = event,
+            copySelection = { selectionController?.copySelection() },
+            pasteClipboardContents = ::pasteClipboardContents,
+            increaseFontSize = { adjustFontSize(increase = true) },
+            decreaseFontSize = { adjustFontSize(increase = false) },
         )
     }
 
@@ -1253,20 +1259,11 @@ fun ConsoleScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
             .fillMaxSize()
+            .onPreviewKeyEvent(handleShortcut)
             .then(if (keepScreenOn) Modifier.keepScreenOn() else Modifier),
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets
             .union(WindowInsets.imeAnimationTarget),
     ) { innerPadding ->
-        val handleShortcut: (KeyEvent) -> Boolean = { keyEvent ->
-            handleVolumeShortcut(keyEvent) || handleConsoleShortcut(
-                keyEvent = keyEvent,
-                copySelection = { selectionController?.copySelection() },
-                pasteClipboardContents = { pasteClipboardContents() },
-                increaseFontSize = { adjustFontSize(increase = true) },
-                decreaseFontSize = { adjustFontSize(increase = false) },
-            )
-        }
-
         // Terminal content with keyboard overlay
         val layoutDirection = LocalLayoutDirection.current
         Column(
@@ -1279,8 +1276,7 @@ fun ConsoleScreen(
                     top = if (!titleBarHide) titleBarHeight else innerPadding.calculateTopPadding(),
                     bottom = innerPadding.calculateBottomPadding(),
                 )
-                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
-                .onPreviewKeyEvent(handleShortcut),
+                .windowInsetsPadding(WindowInsets.imeAnimationTarget),
         ) {
             if (automationState.running || automationState.error != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
