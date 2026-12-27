@@ -29,8 +29,8 @@ activityCompose = "1.13.0"
 
 zmodemlib = "0.1.1"
 telnetlib = "0.1.1"
-sshlib = "0.6.16"
-termlib = "0.4.0"
+sshlib = "0.6.17"
+termlib = "0.5.1"
 
 yubikit = "3.3.0"
 
