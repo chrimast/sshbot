@@ -162,6 +162,9 @@ fun ConnectBotNavHost(
                 ),
             ) {
                 ConsoleScreen(
+                    onReviewCryptoPolicy = { id, attempt ->
+                        navController.navigateSafely("${NavDestinations.HOST_EDITOR}?${NavArgs.HOST_ID}=$id&reviewCryptoPolicy=true&attempt=$attempt")
+                    },
                     onNavigateBack = { navController.safePopBackStack() },
                     onNavigateToPortForwards = { hostIdForPortForwards ->
                         navController.navigateSafely("${NavDestinations.PORT_FORWARD_LIST}/$hostIdForPortForwards")
@@ -173,9 +176,13 @@ fun ConnectBotNavHost(
             }
 
             composable(
-                route = "${NavDestinations.HOST_EDITOR}?${NavArgs.HOST_ID}={${NavArgs.HOST_ID}}&reviewCryptoPolicy={reviewCryptoPolicy}",
+                route = "${NavDestinations.HOST_EDITOR}?${NavArgs.HOST_ID}={${NavArgs.HOST_ID}}&reviewCryptoPolicy={reviewCryptoPolicy}&attempt={attempt}",
                 arguments = listOf(
                     navArgument(NavArgs.HOST_ID) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("attempt") {
                         type = NavType.StringType
                         defaultValue = ""
                     },
@@ -186,6 +193,7 @@ fun ConnectBotNavHost(
                 ),
             ) {
                 HostEditorScreen(
+                    attempt = it.arguments?.getString("attempt").orEmpty(),
                     reviewCryptoPolicy = it.arguments?.getBoolean("reviewCryptoPolicy") == true,
                     onNavigateBack = { navController.safePopBackStack() },
                     onNavigateToProfile = { profileId ->

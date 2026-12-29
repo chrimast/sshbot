@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -89,7 +90,9 @@ import org.connectbot.data.entity.TelnetNegotiationMode
 import org.connectbot.data.entity.TelnetNewlinePolicy
 import org.connectbot.data.entity.TelnetNonBinaryPolicy
 import org.connectbot.data.keyboard.KeyboardDraft
+import org.connectbot.sshlib.AlgorithmCategory
 import org.connectbot.sshlib.SshCryptoPolicy
+import org.connectbot.ui.LocalTerminalManager
 import org.connectbot.ui.PreviewScreen
 import org.connectbot.ui.common.findColorOption
 import org.connectbot.ui.common.FlagIcon
@@ -102,6 +105,7 @@ import org.connectbot.ui.theme.ConnectBotTheme
 import org.connectbot.util.HostConstants
 import org.connectbot.util.LocalFontProvider
 import org.connectbot.util.TerminalFont
+import org.connectbot.util.titleRes
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,6 +118,7 @@ fun HostEditorScreen(
     viewModel: HostEditorViewModel = hiltViewModel(),
     onNavigateToKnownHosts: (UUID) -> Unit = {},
     reviewCryptoPolicy: Boolean = false,
+    attempt: String = "",
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val keyboardDraft by viewModel.keyboardDraft.collectAsState()
@@ -139,8 +144,19 @@ fun HostEditorScreen(
         onPauseOrDispose { }
     }
 
+    val manager = LocalTerminalManager.current
+    fun currentSuggestion(): HostCryptoConfig? {
+        if (attempt.isEmpty()) return null
+        val bridge = manager?.bridgesFlow?.value?.firstOrNull { it.notificationSessionId == attempt } ?: return null
+        return bridge.transport?.legacyMismatch?.takeIf {
+            it.target.id == uiState.hostId && it.target.hostname == uiState.hostname && it.target.port == uiState.port.toIntOrNull()
+        }?.suggestion
+    }
+
     HostEditorScreenContent(
         hostId = uiState.hostId,
+        suggestion = currentSuggestion(),
+        onApplySuggestion = { currentSuggestion()?.let(viewModel::updateCrypto) },
         reviewCryptoPolicy = reviewCryptoPolicy,
         onCryptoChange = viewModel::updateCrypto,
         onResolveCrypto = viewModel::resolveCrypto,
@@ -241,7 +257,10 @@ fun HostEditorScreenContent(
     onLocaleChange: (String) -> Unit = {},
     onNavigateToKnownHosts: (UUID) -> Unit = {},
     reviewCryptoPolicy: Boolean = false,
+    suggestion: HostCryptoConfig? = null,
+    onApplySuggestion: () -> Unit = {},
 ) {
+    var suggestionDismissed by rememberSaveable(hostId) { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.error) {
