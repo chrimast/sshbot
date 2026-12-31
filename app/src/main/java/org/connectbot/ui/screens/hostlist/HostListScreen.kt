@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -75,6 +76,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.toColorInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -105,6 +107,7 @@ import java.util.UUID
 internal object HostListTestTags {
     fun itemRow(hostId: UUID): String = "host_item_${hostId}_row"
     fun itemMenuButton(hostId: UUID): String = "host_item_${hostId}_menu_button"
+    fun itemIcon(hostId: UUID): String = "host_item_${hostId}_icon"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -810,6 +813,16 @@ private fun parseColor(colorString: String?): Color {
         val colorInt = colorString.toColorInt()
         return Color(colorInt)
     }
+}
+
+private fun hostIconTint(backgroundColor: Color, hasExplicitColor: Boolean): Color {
+    if (!hasExplicitColor) {
+        return Color.White
+    }
+    val backgroundArgb = backgroundColor.toArgb()
+    val blackContrast = ColorUtils.calculateContrast(Color.Black.toArgb(), backgroundArgb)
+    val whiteContrast = ColorUtils.calculateContrast(Color.White.toArgb(), backgroundArgb)
+    return if (blackContrast > whiteContrast) Color.Black else Color.White
 }
 
 @PreviewScreen
